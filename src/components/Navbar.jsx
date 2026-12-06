@@ -137,7 +137,9 @@ function Navbar() {
         </button>
 
         {/* ASPIRASI */}
-
+        <button type="button" onClick={() => goToSection("aspirasi")}>
+          Aspirasi
+        </button>
         {/* ABOUT */}
         <button type="button" onClick={() => goToSection("about")}>
           About

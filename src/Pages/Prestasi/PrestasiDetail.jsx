@@ -1,171 +1,124 @@
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Link, useParams } from "react-router-dom";
 
 import "../../styles/Prestasi.css";
 
-import prestasi from "../../assets/Prestasi/VidioKretatif2.png";
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 function PrestasiDetail() {
   const { id } = useParams();
 
-  const prestasiData = [
-    {
-      id: "1",
-      title: "Juara 2 Video Kreatif KSEIYIF",
-      year: "2026",
-      category: "Technology Competition",
-      competition: "KSEI YOUTH INNOVATION FESTIVAL 2026",
+  const [prestasi, setPrestasi] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
-      image: prestasi,
+  useEffect(() => {
+    const controller = new AbortController();
 
-      description:
-        "Tim mahasiswa Teknik Informatika Universitas Muhammadiyah Purwokerto yang terdiri dari Habiburrahim Mu'awwadz, Adna Afiansyah, dan Firman Hidayah berhasil meraih Juara 2 dalam Lomba Video Kreatif.",
+    const fetchPrestasi = async () => {
+      try {
+        setLoading(true);
+        setError(false);
+        setPrestasi(null);
 
-      details:
-        "Kompetisi ini merupakan ajang bagi mahasiswa untuk menuangkan ide dan kreativitas melalui karya video dengan mengangkat konsep yang inovatif dan menarik. Dalam prosesnya, tim mengembangkan sebuah karya dengan menggabungkan kemampuan dalam penyusunan konsep, storytelling, pengambilan dan penyuntingan video, serta kerja sama tim.",
-    },
+        const response = await fetch(`${API_URL}/api/prestasi/${id}`, {
+          signal: controller.signal,
+        });
 
-    {
-      id: "2",
-      title: "Juara 2 Web Development",
-      year: "2026",
-      category: "Web Development",
-      competition: "Web Development Competition",
+        if (!response.ok) {
+          throw new Error("Prestasi tidak ditemukan");
+        }
 
-      image: prestasi,
+        const result = await response.json();
 
-      description:
-        "Mahasiswa Teknik Informatika berhasil meraih juara kedua dalam kompetisi pengembangan website.",
+        if (!result.success) {
+          throw new Error("Gagal mengambil data prestasi");
+        }
 
-      details:
-        "Kompetisi ini menjadi kesempatan bagi mahasiswa untuk menerapkan kemampuan pengembangan website serta menghasilkan solusi digital yang inovatif.",
-    },
+        setPrestasi(result.data);
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          console.error("Gagal mengambil detail prestasi:", err);
+          setError(true);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    };
 
-    {
-      id: "3",
-      title: "Juara 3 Cybersecurity Competition",
-      year: "2026",
-      category: "Cybersecurity",
-      competition: "Cybersecurity Competition",
+    fetchPrestasi();
 
-      image: prestasi,
+    return () => controller.abort();
+  }, [id]);
 
-      description:
-        "Tim mahasiswa Teknik Informatika berhasil meraih juara ketiga dalam kompetisi cybersecurity.",
+  if (loading) {
+    return (
+      <main className="prestasi-not-found">
+        <h1>Memuat Prestasi...</h1>
+      </main>
+    );
+  }
 
-      details:
-        "Kompetisi ini menguji kemampuan peserta dalam memahami keamanan sistem, analisis masalah, dan penerapan konsep cybersecurity.",
-    },
-  ];
-
-  const selectedPrestasi = prestasiData.find(
-    (item) => item.id === id
-  );
-
-  if (!selectedPrestasi) {
+  if (error || !prestasi) {
     return (
       <main className="prestasi-not-found">
         <h1>Prestasi Tidak Ditemukan</h1>
 
-        <p>
-          Data prestasi yang kamu cari tidak tersedia.
-        </p>
+        <p>Data prestasi yang kamu cari tidak tersedia.</p>
 
-        <Link to="/prestasi">
-          ← Kembali ke Prestasi
-        </Link>
+        <Link to="/prestasi">← Kembali ke Prestasi</Link>
       </main>
     );
   }
 
   return (
     <main className="prestasi-detail-page">
-
-      {/* BACK BUTTON */}
       <div className="prestasi-back prestasi-detail-back">
-        <Link
-          to="/prestasi"
-          className="prestasi-back-button"
-        >
+        <Link to="/prestasi" className="prestasi-back-button">
           <span>←</span>
-
           <span>BACK TO PRESTASI</span>
         </Link>
       </div>
 
-      {/* DETAIL */}
       <section className="prestasi-detail">
-
         <motion.div
           className="prestasi-detail-image"
-          initial={{
-            opacity: 0,
-            x: -40,
-          }}
-          animate={{
-            opacity: 1,
-            x: 0,
-          }}
-          transition={{
-            duration: 0.8,
-          }}
+          initial={{ opacity: 0, x: -40 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.8 }}
         >
-          <img
-            src={selectedPrestasi.image}
-            alt={selectedPrestasi.title}
-          />
+          {prestasi.image && <img src={prestasi.image} alt={prestasi.title} />}
         </motion.div>
 
         <motion.div
           className="prestasi-detail-content"
-          initial={{
-            opacity: 0,
-            x: 40,
-          }}
-          animate={{
-            opacity: 1,
-            x: 0,
-          }}
-          transition={{
-            duration: 0.8,
-            delay: 0.1,
-          }}
+          initial={{ opacity: 0, x: 40 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.8, delay: 0.1 }}
         >
-          <span className="detail-category">
-            {selectedPrestasi.category}
-          </span>
+          <span className="detail-category">{prestasi.category}</span>
 
-          <span className="detail-year">
-            {selectedPrestasi.year}
-          </span>
+          <span className="detail-year">{prestasi.year}</span>
 
-          <h1>
-            {selectedPrestasi.title}
-          </h1>
+          <h1>{prestasi.title}</h1>
 
-          <h3>
-            {selectedPrestasi.competition}
-          </h3>
+          {prestasi.competition && <h3>{prestasi.competition}</h3>}
 
-          <p>
-            {selectedPrestasi.description}
-          </p>
+          {prestasi.deskripsi && <p>{prestasi.deskripsi}</p>}
 
-          <p>
-            {selectedPrestasi.details}
-          </p>
+          {prestasi.details && <p>{prestasi.details}</p>}
 
-          <Link
-            to="/prestasi"
-            className="detail-back-button"
-          >
+          <Link to="/prestasi" className="detail-back-button">
             ← LIHAT PRESTASI LAINNYA
           </Link>
         </motion.div>
-
       </section>
     </main>
   );
 }
 
 export default PrestasiDetail;
+

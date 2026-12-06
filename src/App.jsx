@@ -20,7 +20,7 @@ import Contact from "./components/Contact";
 import Divisions from "./components/Divisions";
 import Anggota from "./components/Anggota";
 import Cerenity from "./components/Cerenity";
-
+import Aspirasi from "./components/Aspirasi.jsx";
 // =====================================================
 // PRESTASI
 // =====================================================
@@ -32,11 +32,7 @@ import PrestasiDetail from "./Pages/Prestasi/PrestasiDetail";
 // EVENTS
 // =====================================================
 
-import Event1 from "./Pages/Events/Event1";
-import Event2 from "./Pages/Events/Event2";
-import Event3 from "./Pages/Events/Event3";
-import Event4 from "./Pages/Events/Event4";
-
+import EventDetail from "./components/EventDetail.jsx";
 // =====================================================
 // DIVISIONS
 // =====================================================
@@ -133,6 +129,7 @@ function Home() {
       <Hero />
       <AboutHmti />
       <Acara />
+      <Aspirasi />
       <Contact />
     </main>
   );
@@ -166,14 +163,7 @@ function App() {
 
         {/* ================= EVENTS ================= */}
 
-        <Route path="/events/event-1" element={<Event1 />} />
-
-        <Route path="/events/event-2" element={<Event2 />} />
-
-        <Route path="/events/event-3" element={<Event3 />} />
-
-        <Route path="/events/event-4" element={<Event4 />} />
-
+        <Route path="/events/:slug" element={<EventDetail />} />
         {/* ================= ANGGOTA ================= */}
 
         <Route path="/anggota" element={<Anggota />} />
