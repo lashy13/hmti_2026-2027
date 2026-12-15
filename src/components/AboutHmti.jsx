@@ -209,9 +209,8 @@ function AboutHmti() {
             <h3>
               WE HAVE
               <br />
-              <span>6 DIVISIONS.</span>
+              <span>{divisions.length} DIVISIONS.</span>
             </h3>
-
             <p>
               Dalam menjalankan berbagai program dan kegiatan, HMTI memiliki
               enam divisi yang berperan dalam mengembangkan potensi mahasiswa

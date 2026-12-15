@@ -1,23 +1,52 @@
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import { verifyAdmin } from "./auth.js";
 import rateLimit from "express-rate-limit";
 import express from "express";
 import cors from "cors";
+import helmet from "helmet";
 import process from "node:process";
 import "dotenv/config";
 import db from "./db.js";
 
 const app = express();
+app.use(helmet());
+function validasiPathGambar(value) {
+  if (value === undefined || value === null || value === "") {
+    return true;
+  }
 
-// ========================================
-// MIDDLEWARE
-// ========================================
+  if (typeof value !== "string" || value.length > 255) {
+    return false;
+  }
 
-app.use(
-  cors({
-    origin: "*",
-  }),
-);
-
+  return (
+    /^\/[a-zA-Z0-9_/-]+(?: [a-zA-Z0-9_-]+)*\.(?:png|jpe?g|webp|gif)$/i.test(
+      value,
+    ) &&
+    !value.includes("..") &&
+    !value.includes("//")
+  );
+}
 app.use(express.json({ limit: "10kb" }));
+app.use(express.urlencoded({ extended: false, limit: "10kb" }));
+if (
+  !process.env.ADMIN_USERNAME ||
+  !process.env.ADMIN_PASSWORD_HASH ||
+  !process.env.JWT_SECRET
+) {
+  throw new Error("Konfigurasi autentikasi admin belum lengkap.");
+}
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Terlalu banyak percobaan login. Coba lagi dalam 15 menit.",
+  },
+});
 const aspirasiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
@@ -25,8 +54,89 @@ const aspirasiLimiter = rateLimit({
   legacyHeaders: false,
   message: {
     success: false,
-    message: "Terlalu banyak pengiriman aspirasi. Coba lagi dalam 15 menit.",
+    message: "Terlalu banyak mengirim aspirasi. Coba lagi dalam 15 menit.",
   },
+});
+// ========================================
+// MIDDLEWARE
+// ========================================
+
+const allowedOrigins = [
+  "http://localhost:5173",
+  "http://localhost:5174",
+  "http://127.0.0.1:5173",
+  "http://127.0.0.1:5174",
+];
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Izinkan request tanpa Origin, misalnya curl dan server-to-server.
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      // Browser dari origin lain tidak mendapat izin CORS.
+      return callback(null, false);
+    },
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    credentials: false,
+  }),
+);
+
+app.post("/api/admin/login", loginLimiter, async (req, res) => {
+  try {
+    const { username, password } = req.body;
+
+    if (
+      typeof username !== "string" ||
+      typeof password !== "string" ||
+      !username ||
+      !password
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Username dan password wajib diisi.",
+      });
+    }
+
+    const validUsername = username === process.env.ADMIN_USERNAME;
+    const validPassword = await bcrypt.compare(
+      password,
+      process.env.ADMIN_PASSWORD_HASH || "",
+    );
+
+    if (!validUsername || !validPassword) {
+      return res.status(401).json({
+        success: false,
+        message: "Username atau password salah.",
+      });
+    }
+
+    const token = jwt.sign(
+      {
+        role: "admin",
+        username: process.env.ADMIN_USERNAME,
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: "1h" },
+    );
+
+    return res.json({
+      success: true,
+      message: "Login berhasil.",
+      token,
+      expiresIn: "1h",
+    });
+  } catch (error) {
+    console.error("Gagal login admin:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Terjadi kesalahan pada server.",
+    });
+  }
 });
 // ========================================
 // TEST BACKEND
@@ -39,18 +149,10 @@ app.get("/", (req, res) => {
 });
 
 // ========================================
-// TEST DATABASE
-// ========================================
-
-// ========================================
-// SETUP DATABASE
-// ========================================
-
-// ========================================
 // START SERVER
 // ========================================
 
-const PORT = process.env.PORT || 8080;
+const PORT = process.env.PORT || 5000;
 
 // GET DATA PENGURUS
 app.get("/api/pengurus", (req, res) => {
@@ -426,6 +528,328 @@ app.get("/api/events/:slug", (req, res) => {
   });
 });
 
+/* ========================================
+   ADMIN - EVENTS
+======================================== */
+
+// GET SEMUA EVENTS
+app.get("/api/admin/events", verifyAdmin, async (req, res) => {
+  try {
+    const [data] = await dbAsync.query(`
+      SELECT *
+      FROM events
+      ORDER BY id DESC
+    `);
+
+    return res.json({
+      success: true,
+      total: data.length,
+      data,
+    });
+  } catch (err) {
+    console.error("Gagal mengambil events admin:", err);
+
+    return res.status(500).json({
+      success: false,
+      message: "Gagal mengambil data acara.",
+    });
+  }
+});
+
+// TAMBAH EVENT
+app.post("/api/admin/events", verifyAdmin, async (req, res) => {
+  const validation = validasiDataEvent(req.body);
+
+  if (validation.error) {
+    return res.status(400).json({
+      success: false,
+      message: validation.error,
+    });
+  }
+
+  const data = validation.data;
+
+  try {
+    const [result] = await dbAsync.query(
+      `INSERT INTO events (
+        title, slug, date, location, category,
+        description, about, image, aktif
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      [
+        data.title,
+        data.slug,
+        data.date,
+        data.location,
+        data.category,
+        data.description,
+        data.about,
+        data.image,
+      ],
+    );
+
+    return res.status(201).json({
+      success: true,
+      message: "Acara berhasil ditambahkan.",
+      id: result.insertId,
+    });
+  } catch (err) {
+    if (err.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        success: false,
+        message: "Slug acara sudah digunakan.",
+      });
+    }
+
+    console.error("Gagal menambahkan event:", err);
+
+    return res.status(500).json({
+      success: false,
+      message: "Gagal menambahkan acara.",
+    });
+  }
+});
+
+// EDIT EVENT
+app.put("/api/admin/events/:id", verifyAdmin, async (req, res) => {
+  const { id } = req.params;
+
+  if (!/^[1-9]\d*$/.test(id)) {
+    return res.status(400).json({
+      success: false,
+      message: "ID acara tidak valid.",
+    });
+  }
+
+  const validation = validasiDataEvent(req.body);
+
+  if (validation.error) {
+    return res.status(400).json({
+      success: false,
+      message: validation.error,
+    });
+  }
+
+  const data = validation.data;
+
+  try {
+    const [result] = await dbAsync.query(
+      `UPDATE events SET
+        title = ?, slug = ?, date = ?, location = ?,
+        category = ?, description = ?, about = ?, image = ?
+      WHERE id = ?`,
+      [
+        data.title,
+        data.slug,
+        data.date,
+        data.location,
+        data.category,
+        data.description,
+        data.about,
+        data.image,
+        id,
+      ],
+    );
+
+    if (result.affectedRows === 0) {
+      const [existing] = await dbAsync.query(
+        "SELECT id FROM events WHERE id = ?",
+        [id],
+      );
+
+      if (existing.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Acara tidak ditemukan.",
+        });
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: "Acara berhasil diperbarui.",
+    });
+  } catch (err) {
+    if (err.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        success: false,
+        message: "Slug acara sudah digunakan.",
+      });
+    }
+
+    console.error("Gagal memperbarui event:", err);
+
+    return res.status(500).json({
+      success: false,
+      message: "Gagal memperbarui acara.",
+    });
+  }
+});
+
+// UBAH STATUS EVENT
+app.patch("/api/admin/events/:id/status", verifyAdmin, async (req, res) => {
+  const { id } = req.params;
+  const { aktif } = req.body;
+
+  if (!/^[1-9]\d*$/.test(id)) {
+    return res.status(400).json({
+      success: false,
+      message: "ID acara tidak valid.",
+    });
+  }
+
+  if (aktif !== true && aktif !== false && aktif !== 0 && aktif !== 1) {
+    return res.status(400).json({
+      success: false,
+      message: "Status acara tidak valid.",
+    });
+  }
+
+  try {
+    const [result] = await dbAsync.query(
+      "UPDATE events SET aktif = ? WHERE id = ?",
+      [Number(Boolean(aktif)), id],
+    );
+
+    if (result.affectedRows === 0) {
+      const [existing] = await dbAsync.query(
+        "SELECT id FROM events WHERE id = ?",
+        [id],
+      );
+
+      if (existing.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Acara tidak ditemukan.",
+        });
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: "Status acara berhasil diperbarui.",
+    });
+  } catch (err) {
+    console.error("Gagal mengubah status event:", err);
+
+    return res.status(500).json({
+      success: false,
+      message: "Gagal mengubah status acara.",
+    });
+  }
+});
+
+// HAPUS EVENT
+app.delete("/api/admin/events/:id", verifyAdmin, async (req, res) => {
+  const { id } = req.params;
+
+  if (!/^[1-9]\d*$/.test(id)) {
+    return res.status(400).json({
+      success: false,
+      message: "ID acara tidak valid.",
+    });
+  }
+
+  try {
+    const [result] = await dbAsync.query("DELETE FROM events WHERE id = ?", [
+      id,
+    ]);
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Acara tidak ditemukan.",
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: "Acara berhasil dihapus.",
+    });
+  } catch (err) {
+    console.error("Gagal menghapus event:", err);
+
+    return res.status(500).json({
+      success: false,
+      message: "Gagal menghapus acara.",
+    });
+  }
+});
+
+// ========================================
+// ADMIN - GET DAFTAR ASPIRASI
+// ========================================
+
+app.get("/api/admin/aspirasi", verifyAdmin, (req, res) => {
+  const sql = `
+    SELECT
+      id,
+      nama,
+      nim,
+      email,
+      aspirasi,
+      created_at
+    FROM aspirasi
+    ORDER BY created_at DESC, id DESC
+  `;
+
+  db.query(sql, (err, results) => {
+    if (err) {
+      console.error("Gagal mengambil aspirasi admin:", err);
+
+      return res.status(500).json({
+        success: false,
+        message: "Gagal mengambil data aspirasi.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      total: results.length,
+      data: results,
+    });
+  });
+});
+
+// ========================================
+// ADMIN - DELETE SATU ASPIRASI
+// ========================================
+
+app.delete("/api/admin/aspirasi/:id", verifyAdmin, (req, res) => {
+  const { id } = req.params;
+
+  if (!/^[1-9]\d*$/.test(id)) {
+    return res.status(400).json({
+      success: false,
+      message: "ID aspirasi tidak valid.",
+    });
+  }
+
+  const sql = "DELETE FROM aspirasi WHERE id = ?";
+
+  db.query(sql, [id], (err, result) => {
+    if (err) {
+      console.error("Gagal menghapus aspirasi:", err);
+
+      return res.status(500).json({
+        success: false,
+        message: "Gagal menghapus aspirasi.",
+      });
+    }
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Aspirasi tidak ditemukan.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Aspirasi berhasil dihapus.",
+      id: Number(id),
+    });
+  });
+});
 // ========================================
 // POST ASPIRASI
 // ========================================
@@ -433,7 +857,7 @@ app.get("/api/events/:slug", (req, res) => {
 app.post("/api/aspirasi", aspirasiLimiter, (req, res) => {
   const { nama, nim, email, aspirasi } = req.body || {};
 
-  // Pastikan semua data berupa string
+  // Validasi tipe data
   if (
     typeof nama !== "string" ||
     typeof nim !== "string" ||
@@ -446,7 +870,7 @@ app.post("/api/aspirasi", aspirasiLimiter, (req, res) => {
     });
   }
 
-  // Bersihkan spasi
+  // Bersihkan data
   const cleanNama = nama.trim();
   const cleanNim = nim.trim();
   const cleanEmail = email.trim().toLowerCase();
@@ -473,6 +897,7 @@ app.post("/api/aspirasi", aspirasiLimiter, (req, res) => {
     });
   }
 
+  // Validasi panjang minimal
   if (cleanNama.length < 2 || cleanAspirasi.length < 5) {
     return res.status(400).json({
       success: false,
@@ -480,7 +905,7 @@ app.post("/api/aspirasi", aspirasiLimiter, (req, res) => {
     });
   }
 
-  // Validasi format email
+  // Validasi email
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   if (!emailRegex.test(cleanEmail)) {
@@ -490,8 +915,14 @@ app.post("/api/aspirasi", aspirasiLimiter, (req, res) => {
     });
   }
 
+  // Simpan ke database
   const sql = `
-    INSERT INTO aspirasi (nama, nim, email, aspirasi)
+    INSERT INTO aspirasi (
+      nama,
+      nim,
+      email,
+      aspirasi
+    )
     VALUES (?, ?, ?, ?)
   `;
 
@@ -511,12 +942,1113 @@ app.post("/api/aspirasi", aspirasiLimiter, (req, res) => {
       return res.status(201).json({
         success: true,
         message: "Aspirasi berhasil dikirim!",
+        data: {
+          id: result.insertId,
+          nama: cleanNama,
+          nim: cleanNim,
+          email: cleanEmail,
+          aspirasi: cleanAspirasi,
+        },
+      });
+    },
+  );
+});
+
+// ========================================
+// ADMIN - CRUD DATA PENGURUS
+// ========================================
+
+const divisiPengurus = [
+  "BPH",
+  "ADVOKASI",
+  "EKRAF",
+  "HUMAS",
+  "KOMINFO",
+  "PSDM",
+  "RISTEK",
+];
+
+function validasiPengurus(data) {
+  const { nama, jabatan, divisi, deskripsi, foto, urutan } = data;
+
+  if (
+    typeof nama !== "string" ||
+    typeof jabatan !== "string" ||
+    typeof divisi !== "string"
+  ) {
+    return "Nama, jabatan, dan divisi wajib diisi.";
+  }
+
+  if (!nama.trim() || !jabatan.trim() || !divisi.trim()) {
+    return "Nama, jabatan, dan divisi wajib diisi.";
+  }
+
+  if (nama.trim().length > 150 || jabatan.trim().length > 150) {
+    return "Nama atau jabatan terlalu panjang.";
+  }
+
+  if (!divisiPengurus.includes(divisi.trim().toUpperCase())) {
+    return "Divisi tidak valid.";
+  }
+
+  if (
+    deskripsi !== undefined &&
+    deskripsi !== null &&
+    typeof deskripsi !== "string"
+  ) {
+    return "Format deskripsi tidak valid.";
+  }
+
+  if (typeof deskripsi === "string" && deskripsi.length > 10000) {
+    return "Deskripsi terlalu panjang.";
+  }
+
+  if (foto !== undefined && foto !== null && typeof foto !== "string") {
+    return "Format foto tidak valid.";
+  }
+
+  if (!validasiPathGambar(foto)) {
+    return "Path foto tidak valid. Gunakan path gambar lokal yang diizinkan.";
+  }
+  if (
+    urutan !== undefined &&
+    (!Number.isInteger(Number(urutan)) ||
+      Number(urutan) < 0 ||
+      Number(urutan) > 100000)
+  ) {
+    return "Urutan harus berupa angka positif.";
+  }
+
+  return null;
+}
+
+// GET SEMUA PENGURUS UNTUK ADMIN
+app.get("/api/admin/pengurus", verifyAdmin, (req, res) => {
+  const sql = `
+    SELECT id, nama, jabatan, deskripsi, divisi, foto, urutan, aktif
+    FROM pengurus
+    ORDER BY divisi ASC, urutan ASC, id ASC
+  `;
+
+  db.query(sql, (err, results) => {
+    if (err) {
+      console.error("Gagal mengambil data pengurus admin:", err);
+      return res.status(500).json({
+        success: false,
+        message: "Gagal mengambil data pengurus.",
+      });
+    }
+
+    return res.json({
+      success: true,
+      total: results.length,
+      data: results,
+    });
+  });
+});
+
+// TAMBAH PENGURUS
+app.post("/api/admin/pengurus", verifyAdmin, (req, res) => {
+  const error = validasiPengurus(req.body);
+
+  if (error) {
+    return res.status(400).json({ success: false, message: error });
+  }
+
+  const {
+    nama,
+    jabatan,
+    divisi,
+    deskripsi = "",
+    foto = "",
+    urutan = 0,
+  } = req.body;
+
+  const sql = `
+    INSERT INTO pengurus
+      (nama, jabatan, divisi, deskripsi, foto, urutan, aktif)
+    VALUES (?, ?, ?, ?, ?, ?, 1)
+  `;
+
+  db.query(
+    sql,
+    [
+      nama.trim(),
+      jabatan.trim(),
+      divisi.trim().toUpperCase(),
+      deskripsi.trim(),
+      foto.trim(),
+      Number(urutan),
+    ],
+    (err, result) => {
+      if (err) {
+        console.error("Gagal menambahkan pengurus:", err);
+        return res.status(500).json({
+          success: false,
+          message: "Gagal menambahkan pengurus.",
+        });
+      }
+
+      return res.status(201).json({
+        success: true,
+        message: "Pengurus berhasil ditambahkan.",
         id: result.insertId,
       });
     },
   );
 });
 
-app.listen(PORT, "0.0.0.0", () => {
-  console.log(`🚀 Backend HMTI berjalan di port ${PORT}`);
+// EDIT PENGURUS
+app.put("/api/admin/pengurus/:id", verifyAdmin, (req, res) => {
+  const { id } = req.params;
+
+  if (!/^[1-9]\d*$/.test(id)) {
+    return res.status(400).json({
+      success: false,
+      message: "ID pengurus tidak valid.",
+    });
+  }
+
+  const error = validasiPengurus(req.body);
+
+  if (error) {
+    return res.status(400).json({ success: false, message: error });
+  }
+
+  const {
+    nama,
+    jabatan,
+    divisi,
+    deskripsi = "",
+    foto = "",
+    urutan = 0,
+  } = req.body;
+
+  const sql = `
+    UPDATE pengurus
+    SET nama = ?,
+        jabatan = ?,
+        divisi = ?,
+        deskripsi = ?,
+        foto = ?,
+        urutan = ?
+    WHERE id = ?
+  `;
+
+  db.query(
+    sql,
+    [
+      nama.trim(),
+      jabatan.trim(),
+      divisi.trim().toUpperCase(),
+      deskripsi.trim(),
+      foto.trim(),
+      Number(urutan),
+      id,
+    ],
+    (err, result) => {
+      if (err) {
+        console.error("Gagal mengedit pengurus:", err);
+        return res.status(500).json({
+          success: false,
+          message: "Gagal mengedit pengurus.",
+        });
+      }
+
+      if (result.affectedRows === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Pengurus tidak ditemukan.",
+        });
+      }
+
+      return res.json({
+        success: true,
+        message: "Data pengurus berhasil diperbarui.",
+      });
+    },
+  );
 });
+
+// UBAH STATUS AKTIF PENGURUS
+app.patch("/api/admin/pengurus/:id/status", verifyAdmin, (req, res) => {
+  const { id } = req.params;
+  const { aktif } = req.body;
+
+  if (!/^[1-9]\d*$/.test(id)) {
+    return res.status(400).json({
+      success: false,
+      message: "ID pengurus tidak valid.",
+    });
+  }
+
+  if (aktif !== true && aktif !== false && aktif !== 0 && aktif !== 1) {
+    return res.status(400).json({
+      success: false,
+      message: "Status aktif tidak valid.",
+    });
+  }
+
+  db.query(
+    "UPDATE pengurus SET aktif = ? WHERE id = ?",
+    [Number(Boolean(aktif)), id],
+    (err, result) => {
+      if (err) {
+        console.error("Gagal mengubah status pengurus:", err);
+        return res.status(500).json({
+          success: false,
+          message: "Gagal mengubah status pengurus.",
+        });
+      }
+
+      if (result.affectedRows === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Pengurus tidak ditemukan.",
+        });
+      }
+
+      return res.json({
+        success: true,
+        message: "Status pengurus berhasil diperbarui.",
+      });
+    },
+  );
+});
+
+// HAPUS PENGURUS
+app.delete("/api/admin/pengurus/:id", verifyAdmin, (req, res) => {
+  const { id } = req.params;
+
+  if (!/^[1-9]\d*$/.test(id)) {
+    return res.status(400).json({
+      success: false,
+      message: "ID pengurus tidak valid.",
+    });
+  }
+
+  db.query("DELETE FROM pengurus WHERE id = ?", [id], (err, result) => {
+    if (err) {
+      console.error("Gagal menghapus pengurus:", err);
+      return res.status(500).json({
+        success: false,
+        message: "Gagal menghapus pengurus.",
+      });
+    }
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Pengurus tidak ditemukan.",
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: "Pengurus berhasil dihapus.",
+    });
+  });
+});
+
+// ========================================
+// ADMIN - CRUD PRESTASI
+// ========================================
+
+// Validasi data prestasi
+function validasiDataPrestasi(body) {
+  const { title, year, category, competition, image, deskripsi, details } =
+    body;
+
+  if (typeof title !== "string" || !title.trim() || title.trim().length > 200) {
+    return { error: "Judul wajib diisi (maksimal 200 karakter)." };
+  }
+
+  const tahun = Number(year);
+
+  if (!Number.isInteger(tahun) || tahun < 1901 || tahun > 2155) {
+    return { error: "Tahun prestasi tidak valid." };
+  }
+
+  if (
+    typeof category !== "string" ||
+    !category.trim() ||
+    category.trim().length > 150
+  ) {
+    return { error: "Kategori wajib diisi (maksimal 150 karakter)." };
+  }
+
+  if (!validasiPathGambar(image)) {
+    return { error: "Path gambar prestasi tidak valid." };
+  }
+
+  const optionalFields = [
+    { name: "competition", value: competition, max: 255 },
+    { name: "deskripsi", value: deskripsi, max: 65535 },
+    { name: "details", value: details, max: 65535 },
+  ];
+  for (const field of optionalFields) {
+    if (
+      field.value !== undefined &&
+      field.value !== null &&
+      (typeof field.value !== "string" || field.value.length > field.max)
+    ) {
+      return { error: `Format ${field.name} tidak valid.` };
+    }
+  }
+
+  return {
+    data: {
+      title: title.trim(),
+      year: tahun,
+      category: category.trim(),
+      competition: competition?.trim() || null,
+      image: image?.trim() || null,
+      deskripsi: deskripsi?.trim() || null,
+      details: details?.trim() || null,
+    },
+  };
+}
+
+// GET SEMUA PRESTASI UNTUK ADMIN
+app.get("/api/admin/prestasi", verifyAdmin, (req, res) => {
+  const sql = `
+    SELECT
+      id, title, year, category, competition,
+      image, deskripsi, details, aktif, created_at
+    FROM prestasi
+    ORDER BY year DESC, id DESC
+  `;
+
+  db.query(sql, (err, results) => {
+    if (err) {
+      console.error("Gagal mengambil data prestasi:", err);
+      return res.status(500).json({
+        success: false,
+        message: "Gagal mengambil data prestasi.",
+      });
+    }
+
+    return res.json({
+      success: true,
+      total: results.length,
+      data: results,
+    });
+  });
+});
+
+// TAMBAH PRESTASI
+app.post("/api/admin/prestasi", verifyAdmin, (req, res) => {
+  const validation = validasiDataPrestasi(req.body);
+
+  if (validation.error) {
+    return res.status(400).json({
+      success: false,
+      message: validation.error,
+    });
+  }
+
+  const { title, year, category, competition, image, deskripsi, details } =
+    validation.data;
+
+  const sql = `
+    INSERT INTO prestasi
+    (title, year, category, competition, image, deskripsi, details, aktif)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+  `;
+
+  db.query(
+    sql,
+    [title, year, category, competition, image, deskripsi, details],
+    (err, result) => {
+      if (err) {
+        console.error("Gagal menambahkan prestasi:", err);
+        return res.status(500).json({
+          success: false,
+          message: "Gagal menambahkan prestasi.",
+        });
+      }
+
+      return res.status(201).json({
+        success: true,
+        message: "Prestasi berhasil ditambahkan.",
+        id: result.insertId,
+      });
+    },
+  );
+});
+
+// EDIT PRESTASI
+app.put("/api/admin/prestasi/:id", verifyAdmin, (req, res) => {
+  const { id } = req.params;
+
+  if (!/^[1-9]\d*$/.test(id)) {
+    return res.status(400).json({
+      success: false,
+      message: "ID prestasi tidak valid.",
+    });
+  }
+
+  const validation = validasiDataPrestasi(req.body);
+
+  if (validation.error) {
+    return res.status(400).json({
+      success: false,
+      message: validation.error,
+    });
+  }
+
+  const { title, year, category, competition, image, deskripsi, details } =
+    validation.data;
+
+  const sql = `
+    UPDATE prestasi
+    SET
+      title = ?,
+      year = ?,
+      category = ?,
+      competition = ?,
+      image = ?,
+      deskripsi = ?,
+      details = ?
+    WHERE id = ?
+  `;
+
+  db.query(
+    sql,
+    [title, year, category, competition, image, deskripsi, details, id],
+    (err, result) => {
+      if (err) {
+        console.error("Gagal memperbarui prestasi:", err);
+        return res.status(500).json({
+          success: false,
+          message: "Gagal memperbarui prestasi.",
+        });
+      }
+
+      if (result.affectedRows === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Prestasi tidak ditemukan.",
+        });
+      }
+
+      return res.json({
+        success: true,
+        message: "Prestasi berhasil diperbarui.",
+      });
+    },
+  );
+});
+
+// UBAH STATUS AKTIF PRESTASI
+app.patch("/api/admin/prestasi/:id/status", verifyAdmin, (req, res) => {
+  const { id } = req.params;
+  const { aktif } = req.body;
+
+  if (!/^[1-9]\d*$/.test(id)) {
+    return res.status(400).json({
+      success: false,
+      message: "ID prestasi tidak valid.",
+    });
+  }
+
+  if (aktif !== true && aktif !== false && aktif !== 0 && aktif !== 1) {
+    return res.status(400).json({
+      success: false,
+      message: "Status aktif tidak valid.",
+    });
+  }
+
+  db.query(
+    "UPDATE prestasi SET aktif = ? WHERE id = ?",
+    [Number(Boolean(aktif)), id],
+    (err, result) => {
+      if (err) {
+        console.error("Gagal mengubah status prestasi:", err);
+        return res.status(500).json({
+          success: false,
+          message: "Gagal mengubah status prestasi.",
+        });
+      }
+
+      if (result.affectedRows === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Prestasi tidak ditemukan.",
+        });
+      }
+
+      return res.json({
+        success: true,
+        message: "Status prestasi berhasil diperbarui.",
+      });
+    },
+  );
+});
+
+// HAPUS PRESTASI
+app.delete("/api/admin/prestasi/:id", verifyAdmin, (req, res) => {
+  const { id } = req.params;
+
+  if (!/^[1-9]\d*$/.test(id)) {
+    return res.status(400).json({
+      success: false,
+      message: "ID prestasi tidak valid.",
+    });
+  }
+
+  db.query("DELETE FROM prestasi WHERE id = ?", [id], (err, result) => {
+    if (err) {
+      console.error("Gagal menghapus prestasi:", err);
+      return res.status(500).json({
+        success: false,
+        message: "Gagal menghapus prestasi.",
+      });
+    }
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Prestasi tidak ditemukan.",
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: "Prestasi berhasil dihapus.",
+    });
+  });
+});
+
+// ========================================
+// ADMIN PROKER + PENANGGUNG JAWAB (PJ)
+// ========================================
+
+const dbAsync = db.promise();
+
+const DIVISI_PROKER = [
+  "ADVOKASI",
+  "EKRAF",
+  "HUMAS",
+  "KOMINFO",
+  "PSDM",
+  "RISTEK",
+];
+
+function validasiDataEvent(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { error: "Data acara tidak valid." };
+  }
+
+  if (typeof body.title !== "string" || typeof body.slug !== "string") {
+    return { error: "Judul dan slug wajib berupa teks." };
+  }
+
+  const title = body.title.trim();
+  const slug = body.slug.trim().toLowerCase();
+
+  if (!title || title.length > 200) {
+    return { error: "Judul acara wajib diisi (maksimal 200 karakter)." };
+  }
+
+  if (!slug || slug.length > 200 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    return {
+      error:
+        "Slug wajib diisi menggunakan huruf kecil, angka, dan tanda hubung.",
+    };
+  }
+
+  const limits = {
+    date: 100,
+    location: 255,
+    category: 100,
+    description: 10000,
+    about: 10000,
+    image: 255,
+  };
+
+  const fields = { title, slug };
+
+  for (const [field, max] of Object.entries(limits)) {
+    const value = body[field];
+
+    if (value !== undefined && value !== null && typeof value !== "string") {
+      return { error: `Kolom ${field} harus berupa teks.` };
+    }
+
+    const normalized = typeof value === "string" ? value.trim() : "";
+
+    if (normalized.length > max) {
+      return { error: `Kolom ${field} maksimal ${max} karakter.` };
+    }
+
+    fields[field] = normalized || null;
+  }
+  if (!validasiPathGambar(fields.image)) {
+    return { error: "Path gambar acara tidak valid." };
+  }
+  return { data: fields };
+}
+
+function validasiDataProker(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { error: "Data proker tidak valid." };
+  }
+
+  if (typeof body.division !== "string" || typeof body.title !== "string") {
+    return { error: "Divisi dan judul proker wajib berupa teks." };
+  }
+
+  const division = body.division.trim().toUpperCase();
+  const title = body.title.trim();
+
+  if (!DIVISI_PROKER.includes(division)) {
+    return { error: "Divisi proker tidak valid." };
+  }
+
+  if (!title || title.length > 200) {
+    return { error: "Judul proker wajib diisi (maksimal 200 karakter)." };
+  }
+
+  const pjInput = body.pj === undefined ? [] : body.pj;
+
+  if (!Array.isArray(pjInput) || pjInput.length > 20) {
+    return { error: "Daftar PJ tidak valid atau melebihi 20 orang." };
+  }
+
+  const pj = [];
+
+  for (const item of pjInput) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      return { error: "Format data PJ tidak valid." };
+    }
+
+    if (typeof item.name !== "string") {
+      return { error: "Nama setiap PJ wajib berupa teks." };
+    }
+
+    for (const field of ["position", "photo"]) {
+      if (
+        item[field] !== undefined &&
+        item[field] !== null &&
+        typeof item[field] !== "string"
+      ) {
+        return { error: `Kolom ${field} pada PJ harus berupa teks.` };
+      }
+    }
+
+    const name = item.name.trim();
+    const position =
+      typeof item.position === "string" ? item.position.trim() : "";
+    const photo = typeof item.photo === "string" ? item.photo.trim() : "";
+
+    if (!name || name.length > 150) {
+      return { error: "Nama setiap PJ wajib diisi (maksimal 150 karakter)." };
+    }
+
+    if (position.length > 200 || photo.length > 255) {
+      return { error: "Data jabatan atau foto PJ terlalu panjang." };
+    }
+
+    if (!validasiPathGambar(photo)) {
+      return { error: "Path foto PJ tidak valid." };
+    }
+
+    pj.push({
+      name,
+      position: position || null,
+      photo: photo || null,
+    });
+  }
+
+  const batas = {
+    description: 10000,
+    about: 10000,
+    implementation: 255,
+    location: 255,
+    participants: 255,
+    activity_image: 255,
+    number: 10,
+    category: 100,
+    link: 255,
+  };
+
+  const fields = { division, title };
+
+  for (const [field, max] of Object.entries(batas)) {
+    const value = body[field];
+
+    if (value !== undefined && value !== null && typeof value !== "string") {
+      return { error: `Kolom ${field} harus berupa teks.` };
+    }
+
+    const normalized = typeof value === "string" ? value.trim() : "";
+
+    if (normalized.length > max) {
+      return { error: `Kolom ${field} maksimal ${max} karakter.` };
+    }
+
+    fields[field] = normalized || null;
+  }
+
+  if (!validasiPathGambar(fields.activity_image)) {
+    return { error: "Path gambar aktivitas proker tidak valid." };
+  }
+
+  const rawUrutan = body.urutan ?? 0;
+  const urutan =
+    typeof rawUrutan === "number"
+      ? rawUrutan
+      : typeof rawUrutan === "string" && /^\d+$/.test(rawUrutan.trim())
+        ? Number(rawUrutan)
+        : NaN;
+
+  if (!Number.isSafeInteger(urutan) || urutan < 0) {
+    return {
+      error: "Urutan harus berupa bilangan bulat nonnegatif (0 atau lebih).",
+    };
+  }
+
+  fields.urutan = urutan;
+  fields.pj = pj;
+
+  return { data: fields };
+}
+
+// Simpan proker dan PJ dalam satu transaksi.
+async function simpanProkerTransaksi(connection, data, id = null) {
+  const {
+    division,
+    title,
+    description,
+    about,
+    implementation,
+    location,
+    participants,
+    activity_image,
+    number,
+    category,
+    link,
+    urutan,
+    pj,
+  } = data;
+
+  let prokerId = id;
+
+  if (id) {
+    const [existing] = await connection.query(
+      "SELECT id FROM proker WHERE id = ? FOR UPDATE",
+      [id],
+    );
+
+    if (existing.length === 0) {
+      const error = new Error("Program kerja tidak ditemukan.");
+      error.statusCode = 404;
+      throw error;
+    }
+
+    await connection.query(
+      `UPDATE proker SET
+        division = ?, title = ?, description = ?, about = ?,
+        implementation = ?, location = ?, participants = ?,
+        activity_image = ?, number = ?, category = ?, link = ?,
+        urutan = ?
+      WHERE id = ?`,
+      [
+        division,
+        title,
+        description,
+        about,
+        implementation,
+        location,
+        participants,
+        activity_image,
+        number,
+        category,
+        link,
+        urutan,
+        id,
+      ],
+    );
+
+    // Ganti daftar PJ sesuai data terbaru dari formulir.
+    await connection.query("DELETE FROM proker_pj WHERE proker_id = ?", [id]);
+  } else {
+    const [result] = await connection.query(
+      `INSERT INTO proker (
+        division, title, description, about,
+        implementation, location, participants,
+        activity_image, number, category, link, urutan, aktif
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      [
+        division,
+        title,
+        description,
+        about,
+        implementation,
+        location,
+        participants,
+        activity_image,
+        number,
+        category,
+        link,
+        urutan,
+      ],
+    );
+
+    prokerId = result.insertId;
+  }
+
+  for (const item of pj) {
+    await connection.query(
+      `INSERT INTO proker_pj (proker_id, name, position, photo)
+       VALUES (?, ?, ?, ?)`,
+      [prokerId, item.name, item.position, item.photo],
+    );
+  }
+
+  return prokerId;
+}
+
+// GET SEMUA PROKER UNTUK ADMIN, TERMASUK YANG NONAKTIF
+app.get("/api/admin/proker", verifyAdmin, async (req, res) => {
+  try {
+    const [proker] = await dbAsync.query(`
+      SELECT *
+      FROM proker
+      ORDER BY division ASC, urutan ASC, id ASC
+    `);
+
+    const [pj] = await dbAsync.query(`
+      SELECT id, proker_id, name, position, photo
+      FROM proker_pj
+      ORDER BY id ASC
+    `);
+
+    const pjMap = {};
+
+    for (const item of pj) {
+      if (!pjMap[item.proker_id]) {
+        pjMap[item.proker_id] = [];
+      }
+
+      pjMap[item.proker_id].push(item);
+    }
+
+    const data = proker.map((item) => ({
+      ...item,
+      pj: pjMap[item.id] || [],
+    }));
+
+    return res.json({
+      success: true,
+      total: data.length,
+      data,
+    });
+  } catch (err) {
+    console.error("Gagal mengambil data proker admin:", err);
+
+    return res.status(500).json({
+      success: false,
+      message: "Gagal mengambil data proker.",
+    });
+  }
+});
+
+// TAMBAH PROKER
+app.post("/api/admin/proker", verifyAdmin, async (req, res) => {
+  const validation = validasiDataProker(req.body);
+
+  if (validation.error) {
+    return res.status(400).json({
+      success: false,
+      message: validation.error,
+    });
+  }
+
+  let connection;
+
+  try {
+    connection = await dbAsync.getConnection();
+    await connection.beginTransaction();
+
+    const id = await simpanProkerTransaksi(connection, validation.data);
+
+    await connection.commit();
+
+    return res.status(201).json({
+      success: true,
+      message: "Program kerja berhasil ditambahkan.",
+      id,
+    });
+  } catch (err) {
+    if (connection) await connection.rollback();
+
+    console.error("Gagal menambahkan proker:", err);
+
+    return res.status(err.statusCode || 500).json({
+      success: false,
+      message: err.statusCode
+        ? err.message
+        : "Gagal menambahkan program kerja.",
+    });
+  } finally {
+    if (connection) connection.release();
+  }
+});
+
+// EDIT PROKER + PJ
+app.put("/api/admin/proker/:id", verifyAdmin, async (req, res) => {
+  const { id } = req.params;
+
+  if (!/^[1-9]\d*$/.test(id)) {
+    return res.status(400).json({
+      success: false,
+      message: "ID proker tidak valid.",
+    });
+  }
+
+  const validation = validasiDataProker(req.body);
+
+  if (validation.error) {
+    return res.status(400).json({
+      success: false,
+      message: validation.error,
+    });
+  }
+
+  let connection;
+
+  try {
+    connection = await dbAsync.getConnection();
+    await connection.beginTransaction();
+
+    await simpanProkerTransaksi(connection, validation.data, Number(id));
+
+    await connection.commit();
+
+    return res.json({
+      success: true,
+      message: "Program kerja berhasil diperbarui.",
+    });
+  } catch (err) {
+    if (connection) await connection.rollback();
+
+    console.error("Gagal memperbarui proker:", err);
+
+    return res.status(err.statusCode || 500).json({
+      success: false,
+      message: err.statusCode
+        ? err.message
+        : "Gagal memperbarui program kerja.",
+    });
+  } finally {
+    if (connection) connection.release();
+  }
+});
+
+// UBAH STATUS PROKER
+app.patch("/api/admin/proker/:id/status", verifyAdmin, async (req, res) => {
+  const { id } = req.params;
+  const { aktif } = req.body;
+
+  if (!/^[1-9]\d*$/.test(id)) {
+    return res.status(400).json({
+      success: false,
+      message: "ID proker tidak valid.",
+    });
+  }
+
+  if (aktif !== true && aktif !== false && aktif !== 0 && aktif !== 1) {
+    return res.status(400).json({
+      success: false,
+      message: "Status aktif tidak valid.",
+    });
+  }
+
+  try {
+    const [result] = await dbAsync.query(
+      "UPDATE proker SET aktif = ? WHERE id = ?",
+      [Number(Boolean(aktif)), id],
+    );
+
+    if (result.affectedRows === 0) {
+      const [existing] = await dbAsync.query(
+        "SELECT id FROM proker WHERE id = ?",
+        [id],
+      );
+
+      if (existing.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Program kerja tidak ditemukan.",
+        });
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: "Status program kerja berhasil diperbarui.",
+    });
+  } catch (err) {
+    console.error("Gagal mengubah status proker:", err);
+
+    return res.status(500).json({
+      success: false,
+      message: "Gagal mengubah status program kerja.",
+    });
+  }
+});
+
+// HAPUS PROKER (PJ IKUT TERHAPUS MELALUI ON DELETE CASCADE)
+app.delete("/api/admin/proker/:id", verifyAdmin, async (req, res) => {
+  const { id } = req.params;
+
+  if (!/^[1-9]\d*$/.test(id)) {
+    return res.status(400).json({
+      success: false,
+      message: "ID proker tidak valid.",
+    });
+  }
+
+  try {
+    const [result] = await dbAsync.query("DELETE FROM proker WHERE id = ?", [
+      id,
+    ]);
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Program kerja tidak ditemukan.",
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: "Program kerja dan data PJ berhasil dihapus.",
+    });
+  } catch (err) {
+    console.error("Gagal menghapus proker:", err);
+
+    return res.status(500).json({
+      success: false,
+      message: "Gagal menghapus program kerja.",
+    });
+  }
+});
+
+async function startServer() {
+  try {
+    await dbAsync.query("SELECT 1");
+    console.log("✅ MySQL berhasil terhubung");
+
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`🚀 Backend HMTI berjalan di port ${PORT}`);
+    });
+  } catch (error) {
+    console.error("❌ Backend gagal dimulai karena koneksi MySQL bermasalah:", error.message);
+    process.exitCode = 1;
+  }
+}
+
+startServer();

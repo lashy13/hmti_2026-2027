@@ -21,6 +21,18 @@ import Divisions from "./components/Divisions";
 import Anggota from "./components/Anggota";
 import Cerenity from "./components/Cerenity";
 import Aspirasi from "./components/Aspirasi.jsx";
+
+// =====================================================
+// ADMIN
+// =====================================================
+
+import AdminLogin from "./Pages/Admin/AdminLogin";
+import AdminDashboard from "./Pages/Admin/AdminDashboard";
+import AdminPengurus from "./Pages/Admin/AdminPengurus";
+import AdminPrestasi from "./Pages/Admin/AdminPrestasi";
+import AdminProker from "./Pages/Admin/AdminProker";
+import AdminEvents from "./Pages/Admin/AdminEvents";
+import AdminAspirasi from "./Pages/Admin/AdminAspirasi";
 // =====================================================
 // PRESTASI
 // =====================================================
@@ -33,6 +45,7 @@ import PrestasiDetail from "./Pages/Prestasi/PrestasiDetail";
 // =====================================================
 
 import EventDetail from "./components/EventDetail.jsx";
+
 // =====================================================
 // DIVISIONS
 // =====================================================
@@ -136,15 +149,34 @@ function Home() {
 }
 
 // =====================================================
-// APP
+// APP CONTENT
 // =====================================================
 
-function App() {
+function AppContent() {
+  const location = useLocation();
+
+  const isAdminRoute = location.pathname.startsWith("/admin");
+
   return (
-    <BrowserRouter>
-      <Navbar />
+    <>
+      {!isAdminRoute && <Navbar />}
 
       <Routes>
+        {/* ================= ADMIN ================= */}
+
+        <Route path="/admin" element={<Navigate to="/admin/login" replace />} />
+
+        <Route path="/admin/login" element={<AdminLogin />} />
+
+        <Route path="/admin/dashboard" element={<AdminDashboard />} />
+        <Route path="/admin/aspirasi" element={<AdminAspirasi />} />
+        <Route path="/admin/pengurus" element={<AdminPengurus />} />
+
+        <Route path="/admin/prestasi" element={<AdminPrestasi />} />
+
+        <Route path="/admin/proker" element={<AdminProker />} />
+
+        <Route path="/admin/events" element={<AdminEvents />} />
         {/* ================= HOME ================= */}
 
         <Route path="/" element={<Home />} />
@@ -164,6 +196,7 @@ function App() {
         {/* ================= EVENTS ================= */}
 
         <Route path="/events/:slug" element={<EventDetail />} />
+
         {/* ================= ANGGOTA ================= */}
 
         <Route path="/anggota" element={<Anggota />} />
@@ -271,6 +304,18 @@ function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+    </>
+  );
+}
+
+// =====================================================
+// APP
+// =====================================================
+
+function App() {
+  return (
+    <BrowserRouter>
+      <AppContent />
     </BrowserRouter>
   );
 }

@@ -1,0 +1,130 @@
+.proker-stat-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.proker-pj-section {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid #e9edf3;
+}
+
+.proker-pj-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 16px;
+}
+
+.proker-pj-heading h3 {
+  margin: 0;
+  color: #172033;
+  font-size: 15px;
+}
+
+.proker-pj-heading p {
+  margin: 6px 0 0;
+  color: #8490a3;
+  font-size: 12px;
+}
+
+.proker-add-pj {
+  padding: 9px 13px;
+  border: 1px solid #2563eb;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #2563eb;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.proker-add-pj:hover {
+  background: #dbeafe;
+}
+
+.proker-add-pj:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.proker-pj-empty {
+  padding: 22px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 9px;
+  color: #8490a3;
+  text-align: center;
+  font-size: 12px;
+}
+
+.proker-pj-list {
+  display: grid;
+  gap: 14px;
+}
+
+.proker-pj-card {
+  padding: 18px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.proker-pj-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.proker-pj-card-heading strong {
+  color: #334155;
+  font-size: 13px;
+}
+
+.proker-remove-pj {
+  padding: 6px 10px;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  background: #fff;
+  color: #dc2626;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.proker-remove-pj:hover {
+  background: #fef2f2;
+}
+
+.proker-table-title strong,
+.proker-table-title small {
+  display: block;
+}
+
+.proker-table-title strong {
+  max-width: 260px;
+  color: #172033;
+  white-space: normal;
+}
+
+.proker-table-title small {
+  margin-top: 5px;
+  color: #94a3b8;
+  font-size: 10px;
+}
+
+@media (max-width: 760px) {
+  .proker-stat-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .proker-pj-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .proker-pj-card {
+    padding: 14px;
+  }
+}

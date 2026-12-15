@@ -1,0 +1,42 @@
+.event-admin-person {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 160px;
+}
+
+.event-admin-person strong {
+  color: var(--text-primary, #222);
+  font-weight: 600;
+}
+
+.event-admin-person small {
+  color: var(--text-secondary, #777);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.admin-main .pengurus-form label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.admin-main .pengurus-form input,
+.admin-main .pengurus-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.admin-main .pengurus-form textarea {
+  resize: vertical;
+  min-height: 90px;
+}
+
+.admin-main .pengurus-toolbar select {
+  min-width: 150px;
+}
+
+.event-admin-person small:last-child {
+  font-family: monospace;
+}

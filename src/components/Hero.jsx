@@ -1,17 +1,50 @@
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
+
 import hmtiLogo from "../assets/logo/hmti-logo.png";
 
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
 function Hero() {
+  const [stats, setStats] = useState(null);
+
+  useEffect(() => {
+    const fetchStats = async () => {
+      try {
+        const [divisionRes, memberRes, prokerRes] = await Promise.all([
+          fetch(`${API_URL}/api/divisi`),
+          fetch(`${API_URL}/api/pengurus`),
+          fetch(`${API_URL}/api/proker`),
+        ]);
+
+        if (!divisionRes.ok || !memberRes.ok || !prokerRes.ok) {
+          throw new Error("Gagal mengambil statistik");
+        }
+
+        const [divisionData, memberData, prokerData] = await Promise.all([
+          divisionRes.json(),
+          memberRes.json(),
+          prokerRes.json(),
+        ]);
+
+        setStats({
+          divisions: divisionData.data?.length ?? 0,
+          members: memberData.data?.length ?? 0,
+          programs: prokerData.data?.length ?? 0,
+        });
+      } catch (error) {
+        console.error("Gagal mengambil statistik Hero:", error);
+      }
+    };
+
+    fetchStats();
+  }, []);
+
   return (
     <section className="hero" id="home">
-
-      {/* =========================
-          HERO CONTENT
-      ========================== */}
-
+      {/* HERO CONTENT */}
       <div className="hero-content">
-
         <motion.div
           className="eyebrow"
           initial={{ opacity: 0, y: 20 }}
@@ -21,7 +54,6 @@ function Hero() {
           <span></span>
           UNIVERSITAS MUHAMMADIYAH PURWOKERTO
         </motion.div>
-
 
         <motion.h1
           initial={{ opacity: 0, y: 30 }}
@@ -37,7 +69,6 @@ function Hero() {
           <span>INFORMATIKA</span>
         </motion.h1>
 
-
         <motion.p
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -47,99 +78,61 @@ function Hero() {
           berkarya, berkolaborasi, dan berkembang melalui teknologi.
         </motion.p>
 
-
-        {/* =========================
-            HERO ACTIONS
-        ========================== */}
-
+        {/* HERO ACTIONS */}
         <motion.div
           className="hero-actions"
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8, delay: 0.7 }}
         >
-
-          {/* OUR DIVISIONS */}
-
-          <Link
-            to="/divisions"
-            className="hero-action primary"
-          >
+          <Link to="/divisions" className="hero-action primary">
             OUR DIVISIONS
             <span></span>
           </Link>
 
-
-          {/* CERENITY */}
-
-          <Link
-            to="/cerenity"
-            className="hero-action secondary"
-          >
+          <Link to="/cerenity" className="hero-action secondary">
             CERENITY
             <span></span>
           </Link>
 
-
-          {/* PRESTASI */}
-
-          <Link
-            to="/prestasi"
-            className="hero-action secondary"
-          >
+          <Link to="/prestasi" className="hero-action secondary">
             PRESTASI
             <span></span>
           </Link>
 
-
-          {/* ANGGOTA */}
-
-          <Link
-            to="/anggota"
-            className="hero-action secondary"
-          >
+          <Link to="/anggota" className="hero-action secondary">
             ANGGOTA
             <span></span>
           </Link>
-
         </motion.div>
 
-
-        {/* =========================
-            STATS
-        ========================== */}
-
+        {/* DYNAMIC STATS */}
         <motion.div
           className="hero-stats"
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8, delay: 0.9 }}
         >
-
           <div className="hero-stat">
-            <strong>06</strong>
+            <strong>
+              {stats ? String(stats.divisions).padStart(2, "0") : "--"}
+            </strong>
             <span>DIVISIONS</span>
           </div>
 
           <div className="hero-stat">
-            <strong>45+</strong>
+            <strong>{stats ? `${stats.members}+` : "--"}</strong>
             <span>ACTIVE MEMBERS</span>
           </div>
 
           <div className="hero-stat">
-            <strong>20+</strong>
+            <strong>{stats ? `${stats.programs}+` : "--"}</strong>
             <span>PROGRAMS</span>
           </div>
-
         </motion.div>
-
       </div>
 
-
-      {/* =========================
-          LOGO SCENE
-      ========================== */}
-
+      {/* LOGO SCENE */}
       <motion.div
         className="logo-scene"
         initial={{
@@ -155,15 +148,10 @@ function Hero() {
           delay: 0.3,
         }}
       >
-
         {/* ROTATING TEXT */}
-
         <div className="rotating-text">
-
           <svg viewBox="0 0 500 500">
-
             <defs>
-
               <path
                 id="circlePath"
                 d="
@@ -173,33 +161,22 @@ function Hero() {
                   a 190,190 0 1,1 -380,0
                 "
               />
-
             </defs>
 
             <text>
-
               <textPath href="#circlePath">
                 TECHNOLOGY • CREATIVITY • INNOVATION • HMTI •
               </textPath>
-
             </text>
-
           </svg>
-
         </div>
 
-
         {/* RINGS */}
-
         <div className="outer-ring"></div>
-
         <div className="orbit orbit-one"></div>
-
         <div className="orbit orbit-two"></div>
 
-
         {/* LOGO */}
-
         <motion.div
           className="logo-wrapper"
           animate={{
@@ -211,88 +188,24 @@ function Hero() {
             ease: "easeInOut",
           }}
         >
-
           <div className="logo-glow"></div>
 
           <div className="logo-card">
-
-            <img
-              src={hmtiLogo}
-              alt="Logo HMTI"
-            />
-
+            <img src={hmtiLogo} alt="Logo HMTI" />
           </div>
-
         </motion.div>
 
-
         {/* FLOATING DOTS */}
-
         <div className="floating-dot dot-one"></div>
-
         <div className="floating-dot dot-two"></div>
-
         <div className="floating-dot dot-three"></div>
 
-
         {/* CAPTION */}
-
         <div className="logo-caption">
-
-          <span>
-            HIMPUNAN MAHASISWA
-          </span>
-
-          <strong>
-            TEKNIK INFORMATIKA
-          </strong>
-
-          <small>
-            UNIVERSITAS MUHAMMADIYAH PURWOKERTO
-          </small>
-
+          <span>UNIVERSITAS MUHAMMADIYAH PURWOKERTO</span>
+          <strong>HMTI</strong>
         </div>
-
       </motion.div>
-
-
-      {/* =========================
-          HERO BOTTOM
-      ========================== */}
-
-      <div className="hero-bottom">
-
-        <div></div>
-
-        <div className="scroll-indicator">
-
-          <div className="scroll-line"></div>
-
-        </div>
-
-        <div className="year">
-
-          <img
-            src={hmtiLogo}
-            alt="Logo HMTI"
-          />
-
-          <div>
-
-            <strong>
-              Est. 2007
-            </strong>
-
-            <span>
-              UMP Purwokerto
-            </span>
-
-          </div>
-
-        </div>
-
-      </div>
-
     </section>
   );
 }

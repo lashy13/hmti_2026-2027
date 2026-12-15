@@ -1,6 +1,6 @@
 import mysql from "mysql2";
 import "dotenv/config";
-import process from "process";
+import process from "node:process";
 
 const db = mysql.createPool({
   host: process.env.DB_HOST,
@@ -12,16 +12,6 @@ const db = mysql.createPool({
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
-});
-
-db.getConnection((err, connection) => {
-  if (err) {
-    console.error("❌ Gagal terhubung ke MySQL:", err.message);
-    return;
-  }
-
-  console.log("✅ MySQL berhasil terhubung");
-  connection.release();
 });
 
 export default db;

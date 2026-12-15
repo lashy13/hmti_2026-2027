@@ -6,3 +6,7 @@ dist/
 .env
 .env.*
 !.env.example
+# Backup lokal
+backend/*.backup*
+backend/*.before-*
+backend/server.js.aspirasi-backup

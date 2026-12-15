@@ -1,0 +1,339 @@
+.pengurus-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.pengurus-stat-card,
+.pengurus-panel {
+  background: #fff;
+  border: 1px solid #e9edf3;
+  border-radius: 12px;
+}
+
+.pengurus-stat-card {
+  padding: 21px;
+}
+
+.pengurus-stat-card span {
+  display: block;
+  color: #8490a3;
+  font-size: 12px;
+}
+
+.pengurus-stat-card strong {
+  display: block;
+  margin-top: 12px;
+  color: #172033;
+  font-size: 27px;
+}
+
+.pengurus-panel {
+  margin-bottom: 24px;
+  overflow: hidden;
+}
+
+.pengurus-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 22px 24px;
+  border-bottom: 1px solid #e9edf3;
+}
+
+.pengurus-panel-heading h2 {
+  margin: 0;
+  color: #172033;
+  font-size: 17px;
+}
+
+.pengurus-panel-heading p {
+  margin: 7px 0 0;
+  color: #8490a3;
+  font-size: 12px;
+}
+
+.pengurus-form {
+  padding: 24px;
+}
+
+.pengurus-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.pengurus-form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.pengurus-form-full {
+  grid-column: 1 / -1;
+}
+
+.pengurus-form input,
+.pengurus-form select,
+.pengurus-form textarea,
+.pengurus-toolbar input,
+.pengurus-toolbar select {
+  width: 100%;
+  min-width: 0;
+  padding: 11px 13px;
+  border: 1px solid #dce3ed;
+  border-radius: 8px;
+  outline: none;
+  background: #fff;
+  color: #172033;
+  font: inherit;
+  font-size: 13px;
+}
+
+.pengurus-form input:focus,
+.pengurus-form select:focus,
+.pengurus-form textarea:focus,
+.pengurus-toolbar input:focus,
+.pengurus-toolbar select:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 9%);
+}
+
+.pengurus-form textarea {
+  resize: vertical;
+}
+
+.pengurus-form-grid small {
+  color: #8490a3;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.pengurus-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.pengurus-button {
+  padding: 11px 17px;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.pengurus-button.primary {
+  background: #2563eb;
+  color: white;
+}
+
+.pengurus-button.primary:hover {
+  background: #1d4ed8;
+}
+
+.pengurus-button.secondary {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.pengurus-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.pengurus-toolbar {
+  display: flex;
+  gap: 12px;
+  padding: 18px 24px;
+}
+
+.pengurus-toolbar input {
+  flex: 1;
+}
+
+.pengurus-toolbar select {
+  max-width: 190px;
+}
+
+.pengurus-total {
+  padding: 7px 11px;
+  border-radius: 20px;
+  background: #eff6ff;
+  color: #2563eb;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pengurus-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.pengurus-table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+}
+
+.pengurus-table th {
+  padding: 14px 18px;
+  background: #f8fafc;
+  color: #8490a3;
+  text-align: left;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+}
+
+.pengurus-table td {
+  padding: 15px 18px;
+  border-top: 1px solid #edf0f5;
+  color: #475569;
+  font-size: 12px;
+}
+
+.pengurus-person {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.pengurus-person img,
+.pengurus-avatar {
+  width: 39px;
+  height: 39px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.pengurus-avatar {
+  display: grid;
+  place-items: center;
+  background: #e8efff;
+  color: #2563eb;
+  font-weight: 750;
+}
+
+.pengurus-person strong,
+.pengurus-person small {
+  display: block;
+}
+
+.pengurus-person strong {
+  color: #172033;
+}
+
+.pengurus-person small {
+  margin-top: 4px;
+  color: #94a3b8;
+  font-size: 10px;
+}
+
+.pengurus-status {
+  display: inline-block;
+  padding: 6px 9px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.pengurus-status.active {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.pengurus-status.inactive {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.pengurus-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pengurus-actions button {
+  padding: 7px 9px;
+  border: 1px solid #dce3ed;
+  border-radius: 6px;
+  background: white;
+  color: #475569;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.pengurus-actions button:hover {
+  border-color: #2563eb;
+  color: #2563eb;
+}
+
+.pengurus-actions button.danger:hover {
+  border-color: #dc2626;
+  color: #dc2626;
+}
+
+.pengurus-empty {
+  padding: 40px 20px;
+  color: #8490a3;
+  text-align: center;
+  font-size: 13px;
+}
+
+.pengurus-notice {
+  margin-bottom: 18px;
+  padding: 12px 15px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.pengurus-notice.success {
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+@media (max-width: 760px) {
+  .pengurus-stat-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pengurus-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pengurus-form-full {
+    grid-column: auto;
+  }
+
+  .pengurus-form {
+    padding: 18px;
+  }
+
+  .pengurus-toolbar {
+    flex-direction: column;
+    padding: 16px;
+  }
+
+  .pengurus-toolbar select {
+    max-width: none;
+  }
+
+  .pengurus-panel-heading {
+    padding: 18px;
+  }
+
+  .pengurus-form-actions {
+    flex-wrap: wrap;
+  }
+}
