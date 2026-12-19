@@ -6,6 +6,13 @@ const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 const MENU = [
   {
+    title: "Data Divisi",
+    description: "Kelola identitas, informasi, dan logo divisi.",
+    path: "/admin/divisi",
+    icon: "▤",
+    color: "blue",
+  },
+  {
     title: "Data Pengurus",
     description: "Kelola anggota dan struktur kepengurusan HMTI.",
     path: "/admin/pengurus",
@@ -47,6 +54,7 @@ function AdminDashboard() {
 
   const [dashboardData, setDashboardData] = useState({
     pengurus: [],
+    divisi: [],
     proker: [],
     prestasi: [],
     events: [],
@@ -73,6 +81,7 @@ function AdminDashboard() {
 
       const endpoints = [
         ["pengurus", "/api/admin/pengurus"],
+        ["divisi", "/api/admin/divisi"],
         ["proker", "/api/admin/proker"],
         ["prestasi", "/api/admin/prestasi"],
         ["events", "/api/admin/events"],
@@ -139,6 +148,14 @@ function AdminDashboard() {
         .length;
 
     return [
+      {
+        title: "Total Divisi",
+        total: dashboardData.divisi.length,
+        active: countActive(dashboardData.divisi),
+        icon: "▤",
+        color: "blue",
+        description: "Divisi dalam kepengurusan HMTI",
+      },
       {
         title: "Total Pengurus",
         total: dashboardData.pengurus.length,
@@ -238,6 +255,11 @@ function AdminDashboard() {
           <Link to="/admin/dashboard" className="admin-nav-link active">
             <span className="nav-icon">▦</span>
             Dashboard
+          </Link>
+
+          <Link to="/admin/divisi" className="admin-nav-link">
+            <span className="nav-icon">▤</span>
+            Data Divisi
           </Link>
 
           <Link to="/admin/pengurus" className="admin-nav-link">

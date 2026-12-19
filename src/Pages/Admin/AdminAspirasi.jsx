@@ -152,6 +152,11 @@ function AdminAspirasi() {
             Dashboard
           </Link>
 
+          <Link to="/admin/divisi" className="admin-nav-link">
+            <span className="nav-icon">▤</span>
+            Data Divisi
+          </Link>
+
           <Link to="/admin/pengurus" className="admin-nav-link">
             <span className="nav-icon">♟</span>
             Data Pengurus

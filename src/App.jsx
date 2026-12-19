@@ -28,6 +28,7 @@ import Aspirasi from "./components/Aspirasi.jsx";
 
 import AdminLogin from "./Pages/Admin/AdminLogin";
 import AdminDashboard from "./Pages/Admin/AdminDashboard";
+import AdminDivisi from "./Pages/Admin/AdminDivisi";
 import AdminPengurus from "./Pages/Admin/AdminPengurus";
 import AdminPrestasi from "./Pages/Admin/AdminPrestasi";
 import AdminProker from "./Pages/Admin/AdminProker";
@@ -169,6 +170,7 @@ function AppContent() {
         <Route path="/admin/login" element={<AdminLogin />} />
 
         <Route path="/admin/dashboard" element={<AdminDashboard />} />
+        <Route path="/admin/divisi" element={<AdminDivisi />} />
         <Route path="/admin/aspirasi" element={<AdminAspirasi />} />
         <Route path="/admin/pengurus" element={<AdminPengurus />} />
 

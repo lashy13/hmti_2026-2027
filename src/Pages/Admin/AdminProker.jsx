@@ -385,6 +385,18 @@ function AdminProker() {
           </a>
 
           <a
+            href="/admin/divisi"
+            className="admin-nav-link"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate("/admin/divisi");
+            }}
+          >
+            <span className="nav-icon">▤</span>
+            Data Divisi
+          </a>
+
+          <a
             href="/admin/pengurus"
             className="admin-nav-link"
             onClick={(e) => {

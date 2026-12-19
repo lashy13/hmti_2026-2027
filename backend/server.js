@@ -8,9 +8,67 @@ import helmet from "helmet";
 import process from "node:process";
 import "dotenv/config";
 import db from "./db.js";
-
+import multer from "multer";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { mkdirSync, existsSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { Buffer } from "node:buffer";
+import { readFile, unlink } from "node:fs/promises";
 const app = express();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const uploadDir = path.join(__dirname, "uploads", "divisi");
+
+if (!existsSync(uploadDir)) {
+  mkdirSync(uploadDir, { recursive: true });
+}
+
+const storageLogo = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, uploadDir);
+  },
+  filename: (req, file, cb) => {
+    const extension = path.extname(file.originalname).toLowerCase();
+    cb(null, `${randomUUID()}${extension}`);
+  },
+});
+
+const uploadLogo = multer({
+  storage: storageLogo,
+  limits: {
+    fileSize: 2 * 1024 * 1024,
+    files: 1,
+  },
+  fileFilter: (req, file, cb) => {
+    const allowedTypes = ["image/png", "image/jpeg", "image/webp"];
+    const allowedExtensions = [".png", ".jpg", ".jpeg", ".webp"];
+
+    const extension = path.extname(file.originalname).toLowerCase();
+
+    if (
+      !allowedTypes.includes(file.mimetype) ||
+      !allowedExtensions.includes(extension)
+    ) {
+      return cb(new Error("Format logo harus PNG, JPG, atau WebP."));
+    }
+
+    cb(null, true);
+  },
+});
 app.use(helmet());
+app.use(
+  "/uploads/divisi",
+  (req, res, next) => {
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    next();
+  },
+  express.static(uploadDir, {
+    index: false,
+    dotfiles: "deny",
+  }),
+);
 function validasiPathGambar(value) {
   if (value === undefined || value === null || value === "") {
     return true;
@@ -216,6 +274,45 @@ app.get("/api/prestasi", (req, res) => {
     });
   });
 });
+
+// ========================================
+// ADMIN: GET SEMUA DATA DIVISI
+// ========================================
+
+app.get("/api/admin/divisi", verifyAdmin, (req, res) => {
+  const sql = `
+    SELECT
+      id,
+      nama,
+      nomor,
+      kategori,
+      subtitle,
+      logo,
+      deskripsi,
+      about_title,
+      about_text,
+      aktif
+    FROM divisi
+    ORDER BY nomor ASC
+  `;
+
+  db.query(sql, (err, results) => {
+    if (err) {
+      console.error("Gagal mengambil data admin divisi:", err);
+
+      return res.status(500).json({
+        success: false,
+        message: "Gagal mengambil data divisi.",
+      });
+    }
+
+    return res.json({
+      success: true,
+      total: results.length,
+      data: results,
+    });
+  });
+});
 // ========================================
 // GET DAFTAR DIVISI
 // ========================================
@@ -227,6 +324,7 @@ app.get("/api/divisi", (req, res) => {
       nomor,
       kategori,
       subtitle,
+      logo,
       deskripsi
     FROM divisi
     WHERE aktif = TRUE
@@ -251,6 +349,451 @@ app.get("/api/divisi", (req, res) => {
   });
 });
 // ========================================
+// ADMIN: TAMBAH DIVISI
+// ========================================
+
+app.post("/api/admin/divisi", verifyAdmin, async (req, res) => {
+  const {
+    nama,
+    nomor,
+    kategori,
+    subtitle,
+    deskripsi,
+    about_title,
+    about_text,
+  } = req.body;
+
+  if (
+    typeof nama !== "string" ||
+    typeof nomor !== "string" ||
+    !nama.trim() ||
+    !nomor.trim() ||
+    nama.trim().length > 100 ||
+    nomor.trim().length > 10
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Nama dan nomor divisi wajib diisi dengan format valid.",
+    });
+  }
+
+  const namaBersih = nama.trim().toUpperCase();
+
+  const fields = {
+    kategori: [kategori, 100],
+    subtitle: [subtitle, 255],
+    deskripsi: [deskripsi, 10000],
+    about_title: [about_title, 255],
+    about_text: [about_text, 10000],
+  };
+
+  for (const [field, [value, maxLength]] of Object.entries(fields)) {
+    if (
+      value !== undefined &&
+      value !== null &&
+      (typeof value !== "string" || value.length > maxLength)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: `Data ${field} tidak valid.`,
+      });
+    }
+  }
+
+  try {
+    const [result] = await dbAsync.query(
+      `INSERT INTO divisi
+          (nama, nomor, kategori, subtitle, deskripsi, about_title, about_text, aktif)
+         VALUES (?, ?, ?, ?, ?, ?, ?, TRUE)`,
+      [
+        namaBersih,
+        nomor.trim(),
+        kategori?.trim() || null,
+        subtitle?.trim() || null,
+        deskripsi?.trim() || null,
+        about_title?.trim() || null,
+        about_text?.trim() || null,
+      ],
+    );
+
+    return res.status(201).json({
+      success: true,
+      message: "Divisi berhasil ditambahkan.",
+      data: { id: result.insertId, nama: namaBersih },
+    });
+  } catch (error) {
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        success: false,
+        message: "Nama divisi tersebut sudah terdaftar.",
+      });
+    }
+
+    console.error("Gagal menambahkan divisi:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Gagal menambahkan divisi.",
+    });
+  }
+});
+
+// ========================================
+// ADMIN: EDIT DIVISI
+// ========================================
+
+app.put("/api/admin/divisi/:id", verifyAdmin, async (req, res) => {
+  const { id } = req.params;
+
+  if (!/^[1-9]\d*$/.test(id)) {
+    return res.status(400).json({
+      success: false,
+      message: "ID divisi tidak valid.",
+    });
+  }
+
+  const {
+    nama,
+    nomor,
+    kategori,
+    subtitle,
+    deskripsi,
+    about_title,
+    about_text,
+  } = req.body;
+
+  if (
+    typeof nama !== "string" ||
+    typeof nomor !== "string" ||
+    !nama.trim() ||
+    !nomor.trim() ||
+    nama.trim().length > 100 ||
+    nomor.trim().length > 10
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Nama dan nomor divisi wajib diisi.",
+    });
+  }
+
+  const fields = {
+    kategori: [kategori, 100],
+    subtitle: [subtitle, 255],
+    deskripsi: [deskripsi, 10000],
+    about_title: [about_title, 255],
+    about_text: [about_text, 10000],
+  };
+
+  for (const [field, [value, maxLength]] of Object.entries(fields)) {
+    if (
+      value !== undefined &&
+      value !== null &&
+      (typeof value !== "string" || value.length > maxLength)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: `Data ${field} tidak valid.`,
+      });
+    }
+  }
+
+  let connection;
+
+  try {
+    connection = await dbAsync.getConnection();
+    await connection.beginTransaction();
+
+    const [rows] = await connection.query(
+      "SELECT nama FROM divisi WHERE id = ? FOR UPDATE",
+      [id],
+    );
+
+    if (rows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({
+        success: false,
+        message: "Divisi tidak ditemukan.",
+      });
+    }
+
+    const namaLama = rows[0].nama;
+    const namaBaru = nama.trim().toUpperCase();
+
+    await connection.query(
+      `UPDATE divisi
+       SET nama = ?, nomor = ?, kategori = ?, subtitle = ?,
+           deskripsi = ?, about_title = ?, about_text = ?
+       WHERE id = ?`,
+      [
+        namaBaru,
+        nomor.trim(),
+        kategori?.trim() || null,
+        subtitle?.trim() || null,
+        deskripsi?.trim() || null,
+        about_title?.trim() || null,
+        about_text?.trim() || null,
+        id,
+      ],
+    );
+
+    if (namaLama !== namaBaru) {
+      await connection.query(
+        "UPDATE pengurus SET divisi = ? WHERE divisi = ?",
+        [namaBaru, namaLama],
+      );
+
+      await connection.query(
+        "UPDATE proker SET division = ? WHERE division = ?",
+        [namaBaru, namaLama],
+      );
+    }
+
+    await connection.commit();
+
+    return res.json({
+      success: true,
+      message: "Data divisi berhasil diperbarui.",
+    });
+  } catch (error) {
+    if (connection) await connection.rollback();
+
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        success: false,
+        message: "Nama divisi atau nomor sudah digunakan.",
+      });
+    }
+
+    console.error("Gagal mengedit divisi:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Gagal memperbarui data divisi.",
+    });
+  } finally {
+    if (connection) connection.release();
+  }
+});
+
+// ========================================
+// ADMIN: UBAH STATUS DIVISI
+// ========================================
+
+app.patch("/api/admin/divisi/:id/status", verifyAdmin, async (req, res) => {
+  const { id } = req.params;
+  const { aktif } = req.body;
+
+  if (!/^[1-9]\d*$/.test(id)) {
+    return res.status(400).json({
+      success: false,
+      message: "ID divisi tidak valid.",
+    });
+  }
+
+  if (typeof aktif !== "boolean") {
+    return res.status(400).json({
+      success: false,
+      message: "Status aktif harus berupa boolean.",
+    });
+  }
+
+  try {
+    const [result] = await dbAsync.query(
+      "UPDATE divisi SET aktif = ? WHERE id = ?",
+      [aktif, id],
+    );
+
+    if (result.affectedRows === 0) {
+      const [rows] = await dbAsync.query("SELECT id FROM divisi WHERE id = ?", [
+        id,
+      ]);
+
+      if (rows.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Divisi tidak ditemukan.",
+        });
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: aktif
+        ? "Divisi berhasil diaktifkan."
+        : "Divisi berhasil dinonaktifkan.",
+    });
+  } catch (error) {
+    console.error("Gagal mengubah status divisi:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Gagal mengubah status divisi.",
+    });
+  }
+});
+// ========================================
+// ADMIN: UPLOAD / GANTI LOGO DIVISI
+// ========================================
+
+app.post("/api/admin/divisi/:id/logo", verifyAdmin, (req, res) => {
+  uploadLogo.single("logo")(req, res, async (uploadError) => {
+    if (uploadError) {
+      return res.status(400).json({
+        success: false,
+        message: uploadError.message || "Upload logo gagal.",
+      });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: "File logo wajib dipilih.",
+      });
+    }
+
+    const { id } = req.params;
+
+    if (!/^[1-9]\d*$/.test(id)) {
+      await unlink(req.file.path).catch(() => {});
+      return res.status(400).json({
+        success: false,
+        message: "ID divisi tidak valid.",
+      });
+    }
+
+    try {
+      const buffer = await readFile(req.file.path);
+
+      const isPNG =
+        buffer.length >= 8 &&
+        buffer
+          .subarray(0, 8)
+          .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+
+      const isJPEG =
+        buffer.length >= 3 &&
+        buffer[0] === 0xff &&
+        buffer[1] === 0xd8 &&
+        buffer[2] === 0xff;
+
+      const isWebP =
+        buffer.length >= 12 &&
+        buffer.toString("ascii", 0, 4) === "RIFF" &&
+        buffer.toString("ascii", 8, 12) === "WEBP";
+
+      if (!isPNG && !isJPEG && !isWebP) {
+        await unlink(req.file.path).catch(() => {});
+        return res.status(400).json({
+          success: false,
+          message: "Isi file bukan gambar PNG, JPEG, atau WebP yang valid.",
+        });
+      }
+
+      const [rows] = await dbAsync.query(
+        "SELECT logo FROM divisi WHERE id = ?",
+        [id],
+      );
+
+      if (rows.length === 0) {
+        await unlink(req.file.path).catch(() => {});
+        return res.status(404).json({
+          success: false,
+          message: "Divisi tidak ditemukan.",
+        });
+      }
+
+      const logoBaru = `/uploads/divisi/${req.file.filename}`;
+
+      await dbAsync.query("UPDATE divisi SET logo = ? WHERE id = ?", [
+        logoBaru,
+        id,
+      ]);
+
+      const logoLama = rows[0].logo;
+
+      if (
+        typeof logoLama === "string" &&
+        logoLama.startsWith("/uploads/divisi/") &&
+        !logoLama.includes("..")
+      ) {
+        const namaFileLama = path.basename(logoLama);
+        await unlink(path.join(uploadDir, namaFileLama)).catch(() => {});
+      }
+
+      return res.json({
+        success: true,
+        message: "Logo divisi berhasil diperbarui.",
+        data: { logo: logoBaru },
+      });
+    } catch (error) {
+      await unlink(req.file.path).catch(() => {});
+      console.error("Gagal upload logo divisi:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Gagal menyimpan logo divisi.",
+      });
+    }
+  });
+});
+
+// ========================================
+// ADMIN: HAPUS LOGO DIVISI
+// ========================================
+
+app.delete("/api/admin/divisi/:id/logo", verifyAdmin, async (req, res) => {
+  const { id } = req.params;
+
+  if (!/^[1-9]\d*$/.test(id)) {
+    return res.status(400).json({
+      success: false,
+      message: "ID divisi tidak valid.",
+    });
+  }
+
+  try {
+    const [rows] = await dbAsync.query("SELECT logo FROM divisi WHERE id = ?", [
+      id,
+    ]);
+
+    if (rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Divisi tidak ditemukan.",
+      });
+    }
+
+    const logoLama = rows[0].logo;
+
+    await dbAsync.query("UPDATE divisi SET logo = NULL WHERE id = ?", [id]);
+
+    if (
+      typeof logoLama === "string" &&
+      logoLama.startsWith("/uploads/divisi/") &&
+      !logoLama.includes("..")
+    ) {
+      const namaFile = path.basename(logoLama);
+
+      await unlink(path.join(uploadDir, namaFile)).catch((error) => {
+        console.error("Gagal menghapus file logo lama:", error);
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: "Logo divisi berhasil dihapus.",
+    });
+  } catch (error) {
+    console.error("Gagal menghapus logo divisi:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Gagal menghapus logo divisi.",
+    });
+  }
+});
+
+// ========================================
 // GET DETAIL DIVISI
 // ========================================
 
@@ -263,6 +806,7 @@ app.get("/api/divisi/:nama", (req, res) => {
       nomor,
       kategori,
       subtitle,
+      logo,
       deskripsi,
       about_title,
       about_text
@@ -2046,7 +2590,10 @@ async function startServer() {
       console.log(`🚀 Backend HMTI berjalan di port ${PORT}`);
     });
   } catch (error) {
-    console.error("❌ Backend gagal dimulai karena koneksi MySQL bermasalah:", error.message);
+    console.error(
+      "❌ Backend gagal dimulai karena koneksi MySQL bermasalah:",
+      error.message,
+    );
     process.exitCode = 1;
   }
 }

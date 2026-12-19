@@ -2,10 +2,6 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 
-import ristekLogo from "../assets/Divisions/ristek.png";
-import humasLogo from "../assets/Divisions/humas.png";
-import ekraf from "../assets/Divisions/ekraf.png";
-
 const API_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:5000"
 ).replace(/\/$/, "");
@@ -13,27 +9,21 @@ const API_URL = (
 const divisionConfig = {
   KOMINFO: {
     className: "division-card division-featured kominfo-card",
-    logo: null,
   },
   PSDM: {
     className: "division-card psdm-card",
-    logo: null,
   },
   ADVOKASI: {
     className: "division-card advokasi-card",
-    logo: null,
   },
   HUMAS: {
     className: "division-card humas-card",
-    logo: humasLogo,
   },
   EKRAF: {
     className: "division-card ekraf-card",
-    logo: ekraf,
   },
   RISTEK: {
     className: "division-card ristek-card",
-    logo: ristekLogo,
   },
 };
 
@@ -45,29 +35,45 @@ function Divisions() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    const controller = new AbortController();
+
     const fetchData = async () => {
       try {
         const [divisionResponse, programResponse] = await Promise.all([
-          fetch(`${API_URL}/api/divisi`),
-          fetch(`${API_URL}/api/proker`),
+          fetch(`${API_URL}/api/divisi`, { signal: controller.signal }),
+          fetch(`${API_URL}/api/proker`, { signal: controller.signal }),
         ]);
 
         if (!divisionResponse.ok || !programResponse.ok) {
           throw new Error("Gagal mengambil data dari server");
         }
 
-        const divisionResult = await divisionResponse.json();
-        const programResult = await programResponse.json();
+        const [divisionResult, programResult] = await Promise.all([
+          divisionResponse.json(),
+          programResponse.json(),
+        ]);
 
-        setDivisions(divisionResult.data || []);
-        setPrograms(programResult.data || []);
+        if (
+          !Array.isArray(divisionResult.data) ||
+          !Array.isArray(programResult.data)
+        ) {
+          throw new Error("Format data API tidak sesuai");
+        }
+
+        setDivisions(divisionResult.data);
+        setPrograms(programResult.data);
+        setError("");
       } catch (err) {
+        if (err.name === "AbortError") return;
+
         console.error("Gagal memuat data divisi:", err);
         setError("Data divisi gagal dimuat.");
       }
     };
 
     fetchData();
+
+    return () => controller.abort();
   }, []);
 
   return (
@@ -106,7 +112,9 @@ function Divisions() {
             const name = division.nama.toUpperCase();
             const config = divisionConfig[name];
 
-            if (!config) return null;
+            const cardConfig = config || {
+              className: "division-card",
+            };
 
             const divisionPrograms = programs.filter(
               (program) => program.division?.toUpperCase() === name,
@@ -115,7 +123,7 @@ function Divisions() {
             return (
               <motion.article
                 key={name}
-                className={config.className}
+                className={cardConfig.className}
                 initial={{ opacity: 0, y: 18 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.15 }}
@@ -130,8 +138,15 @@ function Divisions() {
                 </div>
 
                 <div className="division-symbol-img">
-                  {config.logo && (
-                    <img src={config.logo} alt={`${name} Logo`} />
+                  {division.logo && (
+                    <img
+                      src={`${API_URL}${division.logo}`}
+                      alt={`${name} Logo`}
+                      loading="lazy"
+                      onError={(event) => {
+                        event.currentTarget.style.display = "none";
+                      }}
+                    />
                   )}
                 </div>
 

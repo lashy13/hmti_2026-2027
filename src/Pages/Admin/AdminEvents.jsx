@@ -278,6 +278,11 @@ function AdminEvents() {
       icon: "▦",
     },
     {
+      label: "Data Divisi",
+      path: "/admin/divisi",
+      icon: "▤",
+    },
+    {
       label: "Data Pengurus",
       path: "/admin/pengurus",
       icon: "♙",
